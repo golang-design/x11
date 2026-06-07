@@ -37,6 +37,7 @@ const (
 	opConvertSelection  = 24
 	opSendEvent         = 25
 	opInternAtom        = 16
+	opGetAtomName       = 17
 	opGetInputFocus     = 43
 )
 
@@ -311,6 +312,16 @@ func InternAtom(name string, onlyIfExists bool) []byte {
 	return b
 }
 
+// GetAtomName builds a GetAtomName request, the inverse of InternAtom: it
+// resolves an atom id back to its string name. The reply is decoded with
+// Packet.AtomName.
+func GetAtomName(atom uint32) []byte {
+	b := make([]byte, 8)
+	reqHeader(b, opGetAtomName, 0)
+	le.PutUint32(b[4:], atom)
+	return b
+}
+
 // CreateWindow builds a CreateWindow request for a 1x1 InputOutput window with
 // no value list, inheriting depth and visual from the parent.
 func CreateWindow(wid, parent uint32) []byte {
@@ -515,6 +526,20 @@ func NextReply(r io.Reader) (Packet, error) {
 
 // Atom decodes the atom from an InternAtom reply.
 func (p Packet) Atom() uint32 { return le.Uint32(p.Raw[8:]) }
+
+// AtomName decodes the name from a GetAtomName reply. The 2-byte name length is
+// at offset 8 and the name bytes follow the 32-byte reply header. It returns ""
+// for a malformed or empty reply.
+func (p Packet) AtomName() string {
+	if len(p.Raw) < 32 {
+		return ""
+	}
+	n := int(le.Uint16(p.Raw[8:]))
+	if n <= 0 || 32+n > len(p.Raw) {
+		return ""
+	}
+	return string(p.Raw[32 : 32+n])
+}
 
 // SelectionOwner decodes the window from a GetSelectionOwner reply.
 func (p Packet) SelectionOwner() uint32 { return le.Uint32(p.Raw[8:]) }

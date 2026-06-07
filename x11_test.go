@@ -233,6 +233,38 @@ func TestRequestEncoders(t *testing.T) {
 	}
 }
 
+func TestGetAtomName(t *testing.T) {
+	// Encoder: opcode 17, 8-byte request with the atom in bytes 4..8.
+	b := GetAtomName(0x123)
+	if b[0] != opGetAtomName {
+		t.Fatalf("opcode = %d, want %d", b[0], opGetAtomName)
+	}
+	if len(b) != 8 || int(binary.LittleEndian.Uint16(b[2:]))*4 != len(b) {
+		t.Fatalf("bad length: len=%d field=%d", len(b), binary.LittleEndian.Uint16(b[2:]))
+	}
+	if got := binary.LittleEndian.Uint32(b[4:]); got != 0x123 {
+		t.Fatalf("atom = %#x, want 0x123", got)
+	}
+
+	// Decoder: a reply carrying a name decodes back to it.
+	const name = "text/html"
+	raw := make([]byte, 32+len(name))
+	raw[0] = 1 // reply
+	binary.LittleEndian.PutUint16(raw[8:], uint16(len(name)))
+	copy(raw[32:], name)
+	if got := (Packet{Raw: raw}).AtomName(); got != name {
+		t.Fatalf("AtomName = %q, want %q", got, name)
+	}
+
+	// Empty and truncated replies decode to "".
+	if got := (Packet{Raw: make([]byte, 32)}).AtomName(); got != "" {
+		t.Fatalf("empty AtomName = %q, want \"\"", got)
+	}
+	if got := (Packet{Raw: make([]byte, 10)}).AtomName(); got != "" {
+		t.Fatalf("short AtomName = %q, want \"\"", got)
+	}
+}
+
 // makeReply builds a 32-byte reply with optional trailing value bytes.
 func makeReply(value []byte) []byte {
 	b := make([]byte, 32+pad4(len(value)))
